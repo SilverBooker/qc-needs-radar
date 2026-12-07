@@ -16,6 +16,12 @@ export interface NeedItem {
   url: string;
   source?: string;
   in_window?: boolean;
+  author_role?: 'xingbuxing' | 'bigbro' | 'moderator' | 'personal' | string;
+  author_role_label?: string;
+  author_name?: string;
+  has_hulu?: boolean | null;
+  has_result?: boolean | null;
+  published_week?: string;
   updated_at?: string;
   similarity?: number;
   similarity_pct?: number;
@@ -102,6 +108,13 @@ export interface DashboardState {
     lastSyncedAt?: string | null;
     supportedByMeCount: number;
     categoryCounts: Record<string, number>;
+    roleCounts?: Record<string, number>;
+    fieldCapabilities?: {
+      authorRole: boolean;
+      hulu: boolean;
+      result: boolean;
+      week: boolean;
+    };
     scopeNote: string;
   };
   categories: CategoryOption[];

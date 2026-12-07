@@ -145,6 +145,10 @@ def create_server(
             category=a.get("category"),
             query=a.get("query"),
             only_unsupported=bool(a.get("only_unsupported", False)),
+            author_role=a.get("author_role"),
+            has_hulu=a.get("has_hulu"),
+            has_result=a.get("has_result"),
+            published_week=a.get("published_week"),
             sort_by=str(a.get("sort_by") or "support_desc"),
         ),
         "app_refresh_window": lambda a: svc.refresh_pain_points_window(
@@ -489,6 +493,10 @@ def create_server(
         category: int | None = None,
         query: str | None = None,
         only_unsupported: bool = False,
+        author_role: str | None = None,
+        has_hulu: bool | None = None,
+        has_result: bool | None = None,
+        published_week: str | None = None,
         sort_by: str = "support_desc",
     ) -> mcp_types.CallToolResult:
         dash = svc.build_dashboard_state(
@@ -497,6 +505,10 @@ def create_server(
             category=category,
             query=query,
             only_unsupported=only_unsupported,
+            author_role=author_role,
+            has_hulu=has_hulu,
+            has_result=has_result,
+            published_week=published_week,
             sort_by=sort_by,
         )
         return _tool_result("ok", dash)

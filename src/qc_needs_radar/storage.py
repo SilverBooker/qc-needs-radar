@@ -8,7 +8,79 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .config import format_category_label, get_db_path
+from .config import (
+    format_category_label,
+    format_source_role_label,
+    get_db_path,
+    normalize_need_source_role,
+)
+
+
+def _extract_extended_need_fields(item: dict[str, Any]) -> tuple[str, str, int | None, int | None, str]:
+    """Extract optional Needs Plaza filter fields when present in qc JSON (never fabricates)."""
+    author_obj = item.get("author") if isinstance(item.get("author"), dict) else {}
+    author_name = str(
+        item.get("author_name")
+        or author_obj.get("username")
+        or author_obj.get("name")
+        or item.get("publisher_name")
+        or ""
+    ).strip()
+
+    raw_role = (
+        item.get("author_role")
+        or item.get("source_role")
+        or item.get("source_type")
+        or item.get("publisher_role")
+        or item.get("role")
+        or author_obj.get("role")
+    )
+    if not raw_role and item.get("source") in ("邢不行", "big bro", "bigbro", "版主", "个人", "xingbuxing", "moderator", "personal"):
+        raw_role = item.get("source")
+    if not raw_role and author_name == "邢不行":
+        raw_role = "邢不行"
+    author_role = normalize_need_source_role(raw_role)
+
+    has_hulu: int | None = None
+    for hk in ("has_hulu", "is_hulu", "rewarded_hulu"):
+        if hk in item and item[hk] is not None:
+            has_hulu = 1 if bool(item[hk]) else 0
+            break
+    if has_hulu is None:
+        for cnt_k in ("hulu_count", "reward_hulu", "hulu"):
+            if cnt_k in item and item[cnt_k] is not None:
+                try:
+                    has_hulu = 1 if int(item[cnt_k]) > 0 else 0
+                except (TypeError, ValueError):
+                    has_hulu = 1 if bool(item[cnt_k]) else 0
+                break
+
+    has_result: int | None = None
+    for rk in ("has_result", "has_outcome", "has_achievement", "is_resolved"):
+        if rk in item and item[rk] is not None:
+            has_result = 1 if bool(item[rk]) else 0
+            break
+    if has_result is None:
+        for list_k in ("results", "outcomes", "achievements", "result_threads", "result_count", "achievement_count"):
+            if list_k in item and item[list_k] is not None:
+                val = item[list_k]
+                if isinstance(val, (list, tuple, dict)):
+                    has_result = 1 if len(val) > 0 else 0
+                else:
+                    try:
+                        has_result = 1 if int(val) > 0 else 0
+                    except (TypeError, ValueError):
+                        has_result = 1 if bool(val) else 0
+                break
+
+    published_week = str(
+        item.get("published_week")
+        or item.get("publish_week")
+        or item.get("week")
+        or (str(item.get("created_at") or "")[:10] if item.get("created_at") else "")
+    ).strip()
+
+    return author_role, author_name, has_hulu, has_result, published_week
 
 
 def _now_iso() -> str:
@@ -45,6 +117,11 @@ class NeedsRadarStorage:
                     url TEXT NOT NULL DEFAULT '',
                     source TEXT NOT NULL DEFAULT 'window',
                     in_window INTEGER NOT NULL DEFAULT 0,
+                    author_role TEXT NOT NULL DEFAULT '',
+                    author_name TEXT NOT NULL DEFAULT '',
+                    has_hulu INTEGER,
+                    has_result INTEGER,
+                    published_week TEXT NOT NULL DEFAULT '',
                     updated_at TEXT NOT NULL
                 );
 
@@ -87,6 +164,16 @@ class NeedsRadarStorage:
             if "in_window" not in need_cols:
                 conn.execute("ALTER TABLE needs_cache ADD COLUMN in_window INTEGER NOT NULL DEFAULT 0")
                 conn.execute("UPDATE needs_cache SET in_window = 1 WHERE source = 'window'")
+            if "author_role" not in need_cols:
+                conn.execute("ALTER TABLE needs_cache ADD COLUMN author_role TEXT NOT NULL DEFAULT ''")
+            if "author_name" not in need_cols:
+                conn.execute("ALTER TABLE needs_cache ADD COLUMN author_name TEXT NOT NULL DEFAULT ''")
+            if "has_hulu" not in need_cols:
+                conn.execute("ALTER TABLE needs_cache ADD COLUMN has_hulu INTEGER")
+            if "has_result" not in need_cols:
+                conn.execute("ALTER TABLE needs_cache ADD COLUMN has_result INTEGER")
+            if "published_week" not in need_cols:
+                conn.execute("ALTER TABLE needs_cache ADD COLUMN published_week TEXT NOT NULL DEFAULT ''")
 
             opp_cols = {r["name"] for r in conn.execute("PRAGMA table_info(opportunity_cards)").fetchall()}
             if "metrics_json" not in opp_cols:
@@ -128,12 +215,14 @@ class NeedsRadarStorage:
                 cat_label = format_category_label(cat_int)
                 desc = str(item.get("description") or "")
                 snippet = str(item.get("snippet") or (desc[:240] if desc else ""))
+                author_role, author_name, has_hulu, has_result, published_week = _extract_extended_need_fields(item)
                 conn.execute(
                     """
                     INSERT INTO needs_cache
                         (id, title, snippet, description, category, category_label,
-                         support_count, supported_by_me, url, source, in_window, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         support_count, supported_by_me, url, source, in_window,
+                         author_role, author_name, has_hulu, has_result, published_week, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                         title = excluded.title,
                         snippet = CASE WHEN excluded.snippet != '' THEN excluded.snippet ELSE needs_cache.snippet END,
@@ -145,6 +234,11 @@ class NeedsRadarStorage:
                         url = CASE WHEN excluded.url != '' THEN excluded.url ELSE needs_cache.url END,
                         source = CASE WHEN excluded.source = 'window' THEN 'window' ELSE needs_cache.source END,
                         in_window = CASE WHEN excluded.in_window = 1 THEN 1 ELSE needs_cache.in_window END,
+                        author_role = CASE WHEN excluded.author_role != '' THEN excluded.author_role ELSE needs_cache.author_role END,
+                        author_name = CASE WHEN excluded.author_name != '' THEN excluded.author_name ELSE needs_cache.author_name END,
+                        has_hulu = COALESCE(excluded.has_hulu, needs_cache.has_hulu),
+                        has_result = COALESCE(excluded.has_result, needs_cache.has_result),
+                        published_week = CASE WHEN excluded.published_week != '' THEN excluded.published_week ELSE needs_cache.published_week END,
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -159,6 +253,11 @@ class NeedsRadarStorage:
                         str(item.get("url") or f"https://bbs.quantclass.cn/needs/{nid}"),
                         source,
                         in_win,
+                        author_role,
+                        author_name,
+                        has_hulu,
+                        has_result,
+                        published_week,
                         now,
                     ),
                 )
@@ -200,6 +299,10 @@ class NeedsRadarStorage:
         category: int | None = None,
         query: str | None = None,
         only_unsupported: bool = False,
+        author_role: str | None = None,
+        has_hulu: bool | None = None,
+        has_result: bool | None = None,
+        published_week: str | None = None,
         source: str | None = None,
         in_window_only: bool = False,
         sort_by: str = "support_desc",
@@ -217,14 +320,40 @@ class NeedsRadarStorage:
             params.append(category)
         if only_unsupported:
             clauses.append("supported_by_me = 0")
+        if author_role:
+            role_clean = author_role.strip().lower()
+            if role_clean == "vip":
+                clauses.append("author_role IN ('xingbuxing', 'bigbro')")
+            else:
+                norm_role = normalize_need_source_role(role_clean) or role_clean
+                clauses.append("author_role = ?")
+                params.append(norm_role)
+        if has_hulu is not None:
+            clauses.append("has_hulu = ?")
+            params.append(1 if has_hulu else 0)
+        if has_result is not None:
+            clauses.append("has_result = ?")
+            params.append(1 if has_result else 0)
+        if published_week and published_week.strip():
+            clauses.append("published_week LIKE ?")
+            params.append(f"{published_week.strip()}%")
         if query and query.strip():
             like = f"%{query.strip()}%"
             clauses.append("(title LIKE ? OR snippet LIKE ? OR description LIKE ?)")
             params.extend([like, like, like])
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        vip_rank_sql = (
+            "CASE author_role "
+            "WHEN 'xingbuxing' THEN 4 "
+            "WHEN 'bigbro' THEN 3 "
+            "WHEN 'moderator' THEN 2 "
+            "WHEN 'personal' THEN 1 "
+            "ELSE 0 END"
+        )
         order_sql = {
             "support_desc": "ORDER BY support_count DESC, CAST(id AS INTEGER) DESC",
+            "vip_first": f"ORDER BY {vip_rank_sql} DESC, support_count DESC, CAST(id AS INTEGER) DESC",
             "newest": "ORDER BY CAST(id AS INTEGER) DESC",
             "id_asc": "ORDER BY CAST(id AS INTEGER) ASC",
         }.get(sort_by, "ORDER BY support_count DESC, CAST(id AS INTEGER) DESC")
@@ -248,6 +377,12 @@ class NeedsRadarStorage:
                 "url": r["url"],
                 "source": r["source"],
                 "in_window": bool(r["in_window"]),
+                "author_role": r["author_role"] or "",
+                "author_role_label": format_source_role_label(r["author_role"]),
+                "author_name": r["author_name"] or "",
+                "has_hulu": None if r["has_hulu"] is None else bool(r["has_hulu"]),
+                "has_result": None if r["has_result"] is None else bool(r["has_result"]),
+                "published_week": r["published_week"] or "",
                 "updated_at": r["updated_at"],
             }
             for r in rows

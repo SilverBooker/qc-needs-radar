@@ -12,6 +12,7 @@ from .config import (
     MAX_SEARCH_QUERIES,
     MAX_WINDOW_PAGES,
     NEED_CATEGORIES,
+    NEED_SOURCES,
     format_category_label,
 )
 from .qc_bridge import QcBridge
@@ -129,7 +130,15 @@ def _compute_gap_metrics(
         base_scarcity -= 8.0
 
     supply_scarcity = round(max(10.0, min(100.0, base_scarcity)), 1)
-    gap_score = round(max(5.0, min(99.0, 0.45 * demand_heat + 0.55 * supply_scarcity)), 1)
+    vip_unsolved_bonus = (
+        8.0
+        if any(
+            n.get("author_role") in ("xingbuxing", "bigbro") and n.get("has_result") is False
+            for n in matched_needs
+        )
+        else 0.0
+    )
+    gap_score = round(max(5.0, min(99.0, 0.45 * demand_heat + 0.55 * supply_scarcity + vip_unsolved_bonus)), 1)
 
     return {
         "gap_score": gap_score,
@@ -155,6 +164,10 @@ class NeedsRadarService:
         category: int | None = None,
         query: str | None = None,
         only_unsupported: bool = False,
+        author_role: str | None = None,
+        has_hulu: bool | None = None,
+        has_result: bool | None = None,
+        published_week: str | None = None,
         sort_by: str = "support_desc",
         slim_snapshot: bool = False,
     ) -> dict[str, Any]:
@@ -171,6 +184,10 @@ class NeedsRadarService:
             category=category,
             query=query,
             only_unsupported=only_unsupported,
+            author_role=author_role,
+            has_hulu=has_hulu,
+            has_result=has_result,
+            published_week=published_week,
             in_window_only=not bool(query and query.strip()),
             sort_by=sort_by,
             limit=90,
@@ -183,18 +200,33 @@ class NeedsRadarService:
                 category=category,
                 query=query,
                 only_unsupported=only_unsupported,
+                author_role=author_role,
+                has_hulu=has_hulu,
+                has_result=has_result,
+                published_week=published_week,
                 sort_by=sort_by,
                 limit=90,
             )
         window_meta = self.storage.get_meta("window_meta", {}) or {}
 
         cat_counts = {1: 0, 2: 0, 3: 0}
+        role_counts = {"xingbuxing": 0, "bigbro": 0, "moderator": 0, "personal": 0}
         supported_by_me_count = 0
         for item in window_cached:
             if item.get("category") in cat_counts:
                 cat_counts[item["category"]] += 1
+            rk = item.get("author_role") or ""
+            if rk in role_counts:
+                role_counts[rk] += 1
             if item.get("supported_by_me"):
                 supported_by_me_count += 1
+
+        field_capabilities = {
+            "authorRole": any(bool(n.get("author_role")) for n in all_cached),
+            "hulu": any(n.get("has_hulu") is not None for n in all_cached),
+            "result": any(n.get("has_result") is not None for n in all_cached),
+            "week": any(bool(n.get("published_week")) for n in all_cached),
+        }
 
         needs_truncated = False
         if slim_snapshot:
@@ -225,9 +257,12 @@ class NeedsRadarService:
                 "lastSyncedAt": window_meta.get("synced_at"),
                 "supportedByMeCount": supported_by_me_count,
                 "categoryCounts": cat_counts,
+                "roleCounts": role_counts,
+                "fieldCapabilities": field_capabilities,
                 "scopeNote": "仅统计已拉取的公开需求，不代表全站总量",
             },
             "categories": list(NEED_CATEGORIES.values()),
+            "sources": list(NEED_SOURCES.values()),
             "needs": returned_needs,
             "opportunities": self.storage.list_opportunity_cards(limit=30),
             "latestTriage": self.storage.get_latest_triage(),

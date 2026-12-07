@@ -84,3 +84,53 @@ def test_opportunity_and_triage_roundtrip(tmp_path: Path) -> None:
     assert reloaded_triage is not None
     assert reloaded_triage["similar_needs"][0]["supported_by_me"] is True
     assert reloaded_triage["similar_needs"][0]["support_count"] == 36
+
+
+def test_forward_compatible_xing_bigbro_hulu_and_result_filters(tmp_path: Path) -> None:
+    store = NeedsRadarStorage(tmp_path / "ext.db")
+    # 1. Base qc 0.3.0 items without extended fields leave author_role empty and booleans None
+    store.upsert_needs(
+        [{"id": "10", "title": "普通社区需求", "category": 2, "support_count": 200, "supported_by_me": False}],
+        source="window",
+    )
+    base_item = store.list_needs()[0]
+    assert base_item["author_role"] == ""
+    assert base_item["has_hulu"] is None
+    assert base_item["has_result"] is None
+
+    # 2. Once qc returns source_role / hulu / result fields, filters & vip_first sort light up automatically
+    store.upsert_needs(
+        [
+            {
+                "id": "11",
+                "title": "邢大钦点：全市场极端插针流动性枯竭保护研究",
+                "category": 2,
+                "support_count": 45,
+                "source_type": "邢不行",
+                "has_hulu": True,
+                "has_result": False,
+                "publish_week": "2026-W49",
+            },
+            {
+                "id": "12",
+                "title": "big bro 悬赏：跨所资金费率高频结算套利",
+                "category": 2,
+                "support_count": 88,
+                "author_role": "big bro",
+                "hulu_count": 0,
+                "outcomes": [{"thread_id": "95001"}],
+                "week": "2026-W49",
+            },
+        ],
+        source="window",
+    )
+    vip_sorted = store.list_needs(sort_by="vip_first")
+    assert [i["id"] for i in vip_sorted] == ["11", "12", "10"]
+    assert vip_sorted[0]["author_role_label"] == "邢不行"
+    assert vip_sorted[1]["author_role_label"] == "big bro"
+
+    assert [i["id"] for i in store.list_needs(author_role="xingbuxing")] == ["11"]
+    assert [i["id"] for i in store.list_needs(author_role="vip")] == ["12", "11"]
+    assert [i["id"] for i in store.list_needs(has_hulu=True)] == ["11"]
+    assert [i["id"] for i in store.list_needs(has_result=False)] == ["11"]
+    assert [i["id"] for i in store.list_needs(published_week="2026-W49")] == ["12", "11"]

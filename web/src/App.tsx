@@ -34,6 +34,21 @@ const CATEGORY_OPTIONS = [
   { id: 3, short: '其他', label: '其他' },
 ];
 
+const SOURCE_ROLE_OPTIONS = [
+  { id: null, label: '全部来源', highlight: false },
+  { id: 'xingbuxing', label: '👑 邢不行', highlight: true },
+  { id: 'bigbro', label: '🔥 big bro', highlight: true },
+  { id: 'moderator', label: '版主', highlight: false },
+  { id: 'personal', label: '个人', highlight: false },
+] as const;
+
+const ROLE_PRIORITY: Record<string, number> = {
+  xingbuxing: 4,
+  bigbro: 3,
+  moderator: 2,
+  personal: 1,
+};
+
 type ConfirmModalState =
   | null
   | {
@@ -86,8 +101,11 @@ export default function App() {
     countLabel: string;
   } | null>(null);
   const [catFilter, setCatFilter] = useState<number | null>(null);
+  const [roleFilter, setRoleFilter] = useState<string | null>(null);
+  const [huluFilter, setHuluFilter] = useState<boolean | null>(null);
+  const [resultFilter, setResultFilter] = useState<boolean | null>(null);
   const [onlyUnsupported, setOnlyUnsupported] = useState(false);
-  const [sortBy, setSortBy] = useState<'support_desc' | 'newest'>('support_desc');
+  const [sortBy, setSortBy] = useState<'support_desc' | 'vip_first' | 'newest'>('support_desc');
   const [expandedNeedId, setExpandedNeedId] = useState<string | null>(null);
   const [detailMap, setDetailMap] = useState<Record<string, string>>({});
 
@@ -197,12 +215,17 @@ export default function App() {
 
   const isShowingCloudResults = Boolean(cloudSearch && searchText.trim() === cloudSearch.query);
 
+  const fieldCaps = dashboard?.windowMeta?.fieldCapabilities;
+
   const filteredNeeds = useMemo(() => {
     const list = isShowingCloudResults && cloudSearch ? cloudSearch.items : (dashboard?.needs || []);
     const q = searchText.trim().toLowerCase();
     return list
       .filter((item) => {
         if (catFilter !== null && item.category !== catFilter) return false;
+        if (roleFilter !== null && (item.author_role || '') !== roleFilter) return false;
+        if (huluFilter !== null && item.has_hulu !== huluFilter) return false;
+        if (resultFilter !== null && item.has_result !== resultFilter) return false;
         if (onlyUnsupported && item.supported_by_me) return false;
         // When showing server-returned cloud results (which may include synonym matches like 比特币->大饼),
         // do not re-hide them by literal client-side substring check!
@@ -215,6 +238,11 @@ export default function App() {
         );
       })
       .sort((a, b) => {
+        if (sortBy === 'vip_first') {
+          const pa = ROLE_PRIORITY[a.author_role || ''] || 0;
+          const pb = ROLE_PRIORITY[b.author_role || ''] || 0;
+          if (pb !== pa) return pb - pa;
+        }
         if (sortBy === 'newest') return Number(b.id) - Number(a.id);
         if (isShowingCloudResults) return 0; // preserve cloud relevance + support ranking by default
         return b.support_count - a.support_count || Number(b.id) - Number(a.id);
@@ -744,98 +772,173 @@ export default function App() {
       {/* TAB 1: Popular Needs */}
       {dashboard && activeTab === 'radar' && (
         <section className="space-y-3">
-          <div className="qc-card rounded-xl p-3 flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-45" />
-                <input
-                  type="text"
-                  value={searchText}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSearchText(val);
-                    if (!val.trim() || (cloudSearch && val.trim() !== cloudSearch.query)) {
-                      setCloudSearch(null);
-                    }
-                  }}
-                  onKeyDown={(e) => e.key === 'Enter' && handleCloudSearchNeeds()}
-                  placeholder="筛当前列表，按回车搜全站（标题/内容/#编号）..."
-                  className="qc-input w-full pl-8 pr-7 py-1.5 rounded-lg text-[12.5px]"
-                />
-                {searchText && (
-                  <button
-                    type="button"
-                    aria-label="清空搜索"
-                    onClick={() => {
-                      setSearchText('');
-                      setCloudSearch(null);
+          <div className="qc-card rounded-xl p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 flex-1 min-w-[220px]">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-45" />
+                  <input
+                    type="text"
+                    value={searchText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchText(val);
+                      if (!val.trim() || (cloudSearch && val.trim() !== cloudSearch.query)) {
+                        setCloudSearch(null);
+                      }
                     }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                    onKeyDown={(e) => e.key === 'Enter' && handleCloudSearchNeeds()}
+                    placeholder="筛当前列表，按回车搜全站（标题/内容/#编号）..."
+                    className="qc-input w-full pl-8 pr-7 py-1.5 rounded-lg text-[12.5px]"
+                  />
+                  {searchText && (
+                    <button
+                      type="button"
+                      aria-label="清空搜索"
+                      onClick={() => {
+                        setSearchText('');
+                        setCloudSearch(null);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={busy === 'cloud-search' || !searchText.trim()}
+                  onClick={() => handleCloudSearchNeeds()}
+                  className="qc-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-medium shrink-0 cursor-pointer disabled:opacity-45"
+                  title="调用官方 qc 去云端搜索全站公开需求"
+                >
+                  {busy === 'cloud-search' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--qc-accent)' }} />
+                  ) : (
+                    <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--qc-accent)' }} />
+                  )}
+                  <span>搜全站</span>
+                </button>
               </div>
+
+              <div className="flex items-center gap-1 flex-wrap">
+                {[
+                  { val: null, label: '全部' },
+                  { val: 1, label: 'A股' },
+                  { val: 2, label: 'B圈' },
+                  { val: 3, label: '其他' },
+                ].map((opt) => (
+                  <button
+                    key={String(opt.val)}
+                    type="button"
+                    onClick={() => setCatFilter(opt.val)}
+                    className="px-2.5 py-1 rounded-lg text-[11.5px] border cursor-pointer transition"
+                    style={
+                      catFilter === opt.val
+                        ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
+                        : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
               <button
                 type="button"
-                disabled={busy === 'cloud-search' || !searchText.trim()}
-                onClick={() => handleCloudSearchNeeds()}
-                className="qc-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[12px] font-medium shrink-0 cursor-pointer disabled:opacity-45"
-                title="调用官方 qc 去云端搜索全站公开需求"
+                onClick={() => setOnlyUnsupported((v) => !v)}
+                className="px-2.5 py-1 rounded-lg text-[11.5px] border cursor-pointer transition"
+                style={
+                  onlyUnsupported
+                    ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
+                    : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
+                }
               >
-                {busy === 'cloud-search' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--qc-accent)' }} />
-                ) : (
-                  <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--qc-accent)' }} />
-                )}
-                <span>搜全站</span>
+                只看未 +1
               </button>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'support_desc' | 'vip_first' | 'newest')}
+                className="qc-input px-2.5 py-1 rounded-lg text-[12px]"
+              >
+                <option value="support_desc">按 +1 最多</option>
+                {fieldCaps?.authorRole && <option value="vip_first">邢不行 / big bro 优先</option>}
+                <option value="newest">按最新</option>
+              </select>
             </div>
 
-            <div className="flex items-center gap-1 flex-wrap">
-              {[
-                { val: null, label: '全部' },
-                { val: 1, label: 'A股' },
-                { val: 2, label: 'B圈' },
-                { val: 3, label: '其他' },
-              ].map((opt) => (
-                <button
-                  key={String(opt.val)}
-                  type="button"
-                  onClick={() => setCatFilter(opt.val)}
-                  className="px-2.5 py-1 rounded-lg text-[11.5px] border cursor-pointer transition"
-                  style={
-                    catFilter === opt.val
-                      ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
-                      : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
-                  }
-                >
-                  {opt.label}
-                </button>
-              ))}
+            {/* Row 2: Needs Plaza Core Filters (来源: 邢不行 / big bro / 版主 / 个人 + 奖励 + 成果) */}
+            <div
+              className="pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
+              style={{ borderColor: 'var(--qc-border)' }}
+            >
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {SOURCE_ROLE_OPTIONS.map((opt) => {
+                  const enabled = opt.id === null || Boolean(fieldCaps?.authorRole);
+                  const active = roleFilter === opt.id;
+                  return (
+                    <button
+                      key={String(opt.id)}
+                      type="button"
+                      onClick={() => {
+                        if (!enabled) {
+                          showToast('info', '当前官方 qc 0.3.0 暂未返回「来源（邢不行 / big bro）」字段；严守规范不抓网页，待 qc 开放字段后自动点亮！');
+                          return;
+                        }
+                        setRoleFilter(opt.id);
+                      }}
+                      title={enabled ? `按来源筛选：${opt.label}` : '待官方 qc CLI 开放来源字段后自动点亮'}
+                      className={`px-2 py-0.5 rounded-md border transition cursor-pointer ${enabled ? '' : 'border-dashed opacity-75'}`}
+                      style={
+                        active
+                          ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
+                          : opt.highlight
+                          ? { background: 'var(--qc-warn-soft)', borderColor: 'var(--qc-border)', color: 'var(--qc-warn)', fontWeight: 600 }
+                          : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
+                      }
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+
+                <span className="opacity-30 px-0.5">|</span>
+
+                {[
+                  { key: 'hulu', label: '已获葫芦', active: huluFilter === true, cap: Boolean(fieldCaps?.hulu), toggle: () => setHuluFilter(huluFilter === true ? null : true) },
+                  { key: 'no-res', label: '暂无成果', active: resultFilter === false, cap: Boolean(fieldCaps?.result), toggle: () => setResultFilter(resultFilter === false ? null : false) },
+                  { key: 'has-res', label: '已有成果', active: resultFilter === true, cap: Boolean(fieldCaps?.result), toggle: () => setResultFilter(resultFilter === true ? null : true) },
+                ].map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => {
+                      if (!chip.cap) {
+                        showToast('info', `当前官方 qc 0.3.0 暂未返回「${chip.label}」状态；待 qc 升级透传该字段后自动点亮！`);
+                        return;
+                      }
+                      chip.toggle();
+                    }}
+                    title={chip.cap ? `筛选：${chip.label}` : '待官方 qc CLI 开放葫芦/成果字段后自动点亮'}
+                    className={`px-2 py-0.5 rounded-md border transition cursor-pointer ${chip.cap ? '' : 'border-dashed opacity-70'}`}
+                    style={
+                      chip.active
+                        ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
+                        : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
+                    }
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
+              {!fieldCaps?.authorRole && !fieldCaps?.hulu && !fieldCaps?.result && (
+                <span className="text-[10.5px] shrink-0" style={{ color: 'var(--qc-text-subtle)' }}>
+                  待 qc CLI 开放来源/成果字段后自动点亮
+                </span>
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setOnlyUnsupported((v) => !v)}
-              className="px-2.5 py-1 rounded-lg text-[11.5px] border cursor-pointer transition"
-              style={
-                onlyUnsupported
-                  ? { background: 'var(--qc-accent-soft)', borderColor: 'var(--qc-accent)', color: 'var(--qc-accent)', fontWeight: 600 }
-                  : { background: 'var(--qc-bg)', borderColor: 'var(--qc-border)', color: 'var(--qc-text-muted)' }
-              }
-            >
-              只看未 +1
-            </button>
-
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'support_desc' | 'newest')}
-              className="qc-input px-2.5 py-1 rounded-lg text-[12px]"
-            >
-              <option value="support_desc">按 +1 最多</option>
-              <option value="newest">按最新</option>
-            </select>
           </div>
 
           {/* Scope indicator banner when searching locally vs showing full-site cloud results */}
@@ -970,6 +1073,36 @@ export default function App() {
                           <span className="text-[11px] px-2 py-0.5 rounded-full font-medium" style={{ background: 'var(--qc-accent-soft)', color: 'var(--qc-accent)' }}>
                             {need.category_label}
                           </span>
+                          {need.author_role === 'xingbuxing' && (
+                            <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold" style={{ background: 'var(--qc-warn-soft)', color: 'var(--qc-warn)' }}>
+                              👑 邢不行
+                            </span>
+                          )}
+                          {need.author_role === 'bigbro' && (
+                            <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold" style={{ background: 'var(--qc-warn-soft)', color: 'var(--qc-warn)' }}>
+                              🔥 big bro
+                            </span>
+                          )}
+                          {need.author_role === 'moderator' && (
+                            <span className="text-[11px] px-2 py-0.5 rounded-full font-medium" style={{ background: 'var(--qc-surface-muted)', color: 'var(--qc-text)' }}>
+                              版主
+                            </span>
+                          )}
+                          {need.has_hulu === true && (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded font-medium" style={{ background: 'var(--qc-warn-soft)', color: 'var(--qc-warn)' }}>
+                              已获葫芦
+                            </span>
+                          )}
+                          {need.has_result === false && (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded border font-medium" style={{ borderColor: 'var(--qc-success)', color: 'var(--qc-success)' }}>
+                              暂无成果
+                            </span>
+                          )}
+                          {need.has_result === true && (
+                            <span className="text-[10.5px] px-1.5 py-0.5 rounded" style={{ background: 'var(--qc-surface-muted)', color: 'var(--qc-text-subtle)' }}>
+                              已有成果
+                            </span>
+                          )}
                           {need.supported_by_me && (
                             <span className="text-[11px] px-2 py-0.5 rounded-full inline-flex items-center gap-1 font-medium" style={{ background: 'var(--qc-success-soft)', color: 'var(--qc-success)' }}>
                               <CheckCircle2 className="w-3 h-3" /> 已支持

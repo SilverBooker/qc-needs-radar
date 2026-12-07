@@ -19,6 +19,40 @@ NEED_CATEGORIES: dict[int, dict[str, str]] = {
     3: {"id": "3", "code": "其他", "label": "其他"},
 }
 
+# Forward-compatible Needs Plaza publisher source roles (matching bbs.quantclass.cn/needs filters).
+# Highest priority: 邢不行 & big bro official/mentor quests.
+NEED_SOURCES: dict[str, dict[str, str | int]] = {
+    "xingbuxing": {"id": "xingbuxing", "label": "邢不行", "priority": 4},
+    "bigbro": {"id": "bigbro", "label": "big bro", "priority": 3},
+    "moderator": {"id": "moderator", "label": "版主", "priority": 2},
+    "personal": {"id": "personal", "label": "个人", "priority": 1},
+}
+
+
+def normalize_need_source_role(raw: object) -> str:
+    """Normalize publisher source/role without guessing when qc CLI omits the field."""
+    if raw is None:
+        return ""
+    s = str(raw).strip().lower().replace("-", "_").replace(" ", "")
+    if not s:
+        return ""
+    if s in ("邢不行", "xingbuxing", "xing", "xbx", "official", "admin"):
+        return "xingbuxing"
+    if s in ("bigbro", "big_bro", "大佬", "big"):
+        return "bigbro"
+    if s in ("版主", "moderator", "mod", "bm"):
+        return "moderator"
+    if s in ("个人", "personal", "user", "member", "normal"):
+        return "personal"
+    return ""
+
+
+def format_source_role_label(role: str | None) -> str:
+    if not role:
+        return ""
+    info = NEED_SOURCES.get(role)
+    return str(info["label"]) if info else ""
+
 # Compliance guardrails: bounded pagination window, never crawl full site.
 MAX_PAGE_LIMIT = 30
 DEFAULT_WINDOW_PAGES = 1
