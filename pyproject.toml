@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "qc-needs-radar"
+version = "0.1.0"
+description = "量化小论坛需求广场助手：查重、看热门需求、对照精华帖找选题（支持 MCP App 侧边栏与本地网页）"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "mcp>=1.12.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+qc-needs-radar = "qc_needs_radar.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/qc_needs_radar"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

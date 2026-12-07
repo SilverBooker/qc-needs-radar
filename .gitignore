@@ -1,0 +1,21 @@
+# Python / Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Frontend dev dependencies (keep pre-built single-file static/app.html tracked!)
+web/node_modules/
+web/dist/
+!src/qc_needs_radar/static/app.html
+
+# OS & local databases
+.DS_Store
+*.db
+*.db-shm
+*.db-wal
+docs/forum_post/
+

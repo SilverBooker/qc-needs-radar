@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+:root {
+  --qc-bg: var(--color-background-primary, #f6f8fb);
+  --qc-surface: var(--color-background-secondary, #ffffff);
+  --qc-surface-muted: var(--color-background-tertiary, #eef2f7);
+  --qc-surface-elevated: #ffffff;
+  --qc-text: var(--color-text-primary, #0f172a);
+  --qc-text-muted: var(--color-text-secondary, #475569);
+  --qc-text-subtle: var(--color-text-tertiary, #64748b);
+  --qc-border: var(--color-border-primary, #e2e8f0);
+  --qc-border-strong: #cbd5e1;
+  --qc-accent: #2563eb;
+  --qc-accent-strong: #1d4ed8;
+  --qc-accent-soft: rgba(37, 99, 235, 0.10);
+  --qc-success: #059669;
+  --qc-success-soft: rgba(5, 150, 105, 0.11);
+  --qc-warn: #d97706;
+  --qc-warn-soft: rgba(217, 119, 6, 0.12);
+  --qc-danger: #dc2626;
+  --qc-danger-soft: rgba(220, 38, 38, 0.11);
+  --qc-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.035), 0 4px 14px -6px rgba(15, 23, 42, 0.05);
+  --qc-shadow-md: 0 4px 18px -6px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --qc-ambient: radial-gradient(880px 260px at 50% -90px, rgba(37, 99, 235, 0.075), transparent 70%);
+}
+
+[data-theme="dark"],
+.dark {
+  --qc-bg: var(--color-background-primary, #0a0f1c);
+  --qc-surface: var(--color-background-secondary, #111827);
+  --qc-surface-muted: var(--color-background-tertiary, #1a2336);
+  --qc-surface-elevated: #162033;
+  --qc-text: var(--color-text-primary, #f1f5f9);
+  --qc-text-muted: var(--color-text-secondary, #cbd5e1);
+  --qc-text-subtle: var(--color-text-tertiary, #94a3b8);
+  --qc-border: var(--color-border-primary, #223049);
+  --qc-border-strong: #35496b;
+  --qc-accent: #60a5fa;
+  --qc-accent-strong: #3b82f6;
+  --qc-accent-soft: rgba(96, 165, 250, 0.15);
+  --qc-success: #34d399;
+  --qc-success-soft: rgba(52, 211, 153, 0.14);
+  --qc-warn: #fbbf24;
+  --qc-warn-soft: rgba(251, 191, 36, 0.14);
+  --qc-danger: #f87171;
+  --qc-danger-soft: rgba(248, 113, 113, 0.15);
+  --qc-shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 4px 16px -6px rgba(0, 0, 0, 0.35);
+  --qc-shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 26px -8px rgba(0, 0, 0, 0.5);
+  --qc-ambient: radial-gradient(880px 260px at 50% -90px, rgba(96, 165, 250, 0.11), transparent 70%);
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--qc-bg);
+  background-image: var(--qc-ambient);
+  background-repeat: no-repeat;
+  color: var(--qc-text);
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.qc-card {
+  background: var(--qc-surface);
+  border: 1px solid var(--qc-border);
+  box-shadow: var(--qc-shadow-sm);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.qc-card-interactive:hover {
+  border-color: var(--qc-border-strong);
+  box-shadow: var(--qc-shadow-md);
+}
+
+.qc-input {
+  background: var(--qc-bg);
+  border: 1px solid var(--qc-border);
+  color: var(--qc-text);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.qc-input:focus {
+  outline: none;
+  border-color: var(--qc-accent);
+  box-shadow: 0 0 0 3px var(--qc-accent-soft);
+}
+
+.qc-btn-primary {
+  background: linear-gradient(180deg, var(--qc-accent), var(--qc-accent-strong));
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  transition: filter 140ms ease, transform 100ms ease, opacity 140ms ease;
+}
+
+.qc-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.qc-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.qc-btn-secondary {
+  background: var(--qc-surface);
+  border: 1px solid var(--qc-border);
+  color: var(--qc-text);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.qc-btn-secondary:hover:not(:disabled) {
+  background: var(--qc-surface-muted);
+  border-color: var(--qc-border-strong);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--qc-border-strong);
+  border-radius: 999px;
+}
